@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Финансовый рекомендатель</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+        }
+
+        h1 {
+            margin-bottom: 20px;
+        }
+
+        form {
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 10px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 10px;
+        }
+
+        button {
+            margin-top: 15px;
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: none;
+            background-color: #1976d2;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #1565c0;
+        }
+
+        .card {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+        }
+
+        .best {
+            background-color: #e8f5e9;
+            border: 2px solid #4caf50;
+        }
+
+        .positive {
+            color: green;
+        }
+
+        .negative {
+            color: red;
+        }
+
+        .progress {
+            height: 10px;
+            background: #eee;
+            border-radius: 6px;
+            margin-top: 5px;
+            margin-bottom: 10px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            border-radius: 6px;
+            background: #4caf50;
+        }
+    </style>
+</head>
+
+<body>
+
+<h1>Финансовый рекомендатель</h1>
+
+<form id="userForm">
+    <label>Возраст:
+        <input type="number" id="возраст" required>
+    </label>
+
+    <label>Доход в месяц:
+        <input type="number" id="доход" required>
+    </label>
+
+    <label>Средние траты в месяц:
+        <input type="number" id="траты" required>
+    </label>
+
+    <label>Есть кредит?
+        <select id="есть_кредит">
+            <option value="0">Нет</option>
+            <option value="1">Да</option>
+        </select>
+    </label>
+
+    <label>Есть вклад?
+        <select id="есть_вклад">
+            <option value="0">Нет</option>
+            <option value="1">Да</option>
+        </select>
+    </label>
+
+    <label>Часто делает онлайн-покупки:
+        <select id="онлайн_покупки">
+            <option value="редко">Редко</option>
+            <option value="иногда">Иногда</option>
+            <option value="часто">Часто</option>
+        </select>
+    </label>
+
+    <button type="submit">Подобрать предложения</button>
+</form>
+
+<div id="results"></div>
+
+<script>
+document.getElementById("userForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+
+    const data = {
+        возраст: parseInt(document.getElementById("возраст").value),
+        доход: parseInt(document.getElementById("доход").value),
+        траты: parseInt(document.getElementById("траты").value),
+        есть_кредит: parseInt(document.getElementById("есть_кредит").value),
+        есть_вклад: parseInt(document.getElementById("есть_вклад").value),
+        онлайн_покупки: document.getElementById("онлайн_покупки").value,
+        пол: "мужской",
+        семейное_положение: "не женат/не замужем",
+        риск: "средний",
+        есть_инвестиции: 0,
+        есть_страховка: 0
+    };
+
+    const response = await fetch("/recommend", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(data)
+    });
+
+    const result = await response.json();
+    renderResults(result);
+});
+
+function renderResults(result) {
+
+    const recs = result.recommendations[0];
+    const shap = result.shap[0];
+
+    let html = "";
+
+    // Найти лучший продукт
+    let bestProduct = null;
+    let bestScore = 0;
+
+    for (const [product, score] of Object.entries(recs)) {
+        if (score > bestScore) {
+            bestScore = score;
+            bestProduct = product;
+        }
+    }
+
+    // --- Карточка вероятностей ---
+    html += "<div class='card'>";
+    html += "<h3>Вероятности:</h3>";
+
+    for (const [product, score] of Object.entries(recs)) {
+        html += `<b>${product}</b>: ${score}`;
+        html += `<div class="progress">
+                    <div class="progress-bar" style="width:${score*100}%"></div>
+                 </div>`;
+    }
+
+    html += "</div>";
+
+    // --- Лучшая рекомендация ---
+    html += `<div class='card best'>
+                <h2>Рекомендуемый продукт: ${bestProduct}</h2>
+                <p>Вероятность: ${bestScore}</p>
+             </div>`;
+
+    // --- SHAP объяснение ---
+    const factors = shap[bestProduct];
+
+    const sorted = Object.entries(factors)
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .slice(0, 5);
+
+    html += "<div class='card'>";
+    html += "<h3>Почему система так решила:</h3>";
+
+    sorted.forEach(([feature, value]) => {
+        const cleanName = feature.replace(/.*__/, "");
+        const cls = value >= 0 ? "positive" : "negative";
+
+        html += `<p class="${cls}">
+                    ${cleanName}: ${value}
+                 </p>`;
+    });
+
+    html += "</div>";
+
+    document.getElementById("results").innerHTML = html;
+}
+</script>
+
+</body>
+</html>
